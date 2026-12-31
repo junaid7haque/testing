@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Custom Games</title>
+  <style>
+    :root {
+      --bg: #f7f7f7;
+      --text: #121212;
+      --card-bg: #ffffff;
+      --border: #e2e2e2;
+      --strands: #aedfee;
+      --connections: #ba81c5;
+      --wordle: #6aaa64;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 40px 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+    }
+    header {
+      text-align: center;
+      margin-bottom: 32px;
+    }
+    h1 {
+      font-size: 2.2rem;
+      margin: 0 0 8px;
+      letter-spacing: -0.5px;
+    }
+    .subtitle {
+      color: #555;
+      font-size: 1rem;
+      margin: 0;
+    }
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+      width: 100%;
+      max-width: 760px;
+    }
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      text-decoration: none;
+      color: inherit;
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
+    }
+    .card-banner {
+      height: 110px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 2.5rem;
+    }
+    .banner-strands { background: var(--strands); }
+    .banner-connections { background: var(--connections); }
+    .banner-wordle { background: var(--wordle); }
+    .card-body {
+      padding: 20px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      justify-content: space-between;
+    }
+    .card-title {
+      font-size: 1.35rem;
+      font-weight: 800;
+      margin: 0 0 6px;
+    }
+    .card-desc {
+      font-size: 0.9rem;
+      color: #555;
+      margin: 0 0 18px;
+    }
+    .play-btn {
+      display: inline-block;
+      background: #121212;
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 0.9rem;
+      padding: 10px 24px;
+      border-radius: 24px;
+      margin: 0 auto;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>Custom Games</h1>
+    <p class="subtitle">Pick a game to play!</p>
+  </header>
+
+  <div class="cards">
+    <a class="card" href="strands.html">
+      <div class="card-banner banner-strands">🧵</div>
+      <div class="card-body">
+        <div>
+          <h2 class="card-title">Strands</h2>
+          <p class="card-desc">Find the hidden words &amp; spangram.</p>
+        </div>
+        <span class="play-btn">Play</span>
+      </div>
+    </a>
+
+    <a class="card" href="connections.html">
+      <div class="card-banner banner-connections">🟦</div>
+      <div class="card-body">
+        <div>
+          <h2 class="card-title">Connections</h2>
+          <p class="card-desc">Group words that share a common thread.</p>
+        </div>
+        <span class="play-btn">Play</span>
+      </div>
+    </a>
+
+    <a class="card" href="wordle.html">
+      <div class="card-banner banner-wordle">🟩</div>
+      <div class="card-body">
+        <div>
+          <h2 class="card-title">Wordle</h2>
+          <p class="card-desc">Guess the 5-letter word in 6 tries.</p>
+        </div>
+        <span class="play-btn">Play</span>
+      </div>
+    </a>
+  </div>
+
+</body>
+</html>
