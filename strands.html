@@ -173,7 +173,30 @@
   const totalWords = PUZZLE.themeWords.length + 1;
   updateStatus();
 
-  // --- Audio Handling ---
+  // --- Preloaded Audio Handling (Mobile Friendly) ---
+  const audioPlayers = {};
+  Object.entries(SONG_CLIPS).forEach(([word, src]) => {
+    const a = new Audio(src);
+    a.preload = "auto";
+    a.volume = 0.8;
+    audioPlayers[word] = a;
+  });
+
+  let audioUnlocked = false;
+  function unlockAudio() {
+    if (audioUnlocked) return;
+    audioUnlocked = true;
+    // Briefly play/pause each element muted on the first touch to satisfy iOS/mobile autoplay rules
+    Object.values(audioPlayers).forEach(a => {
+      a.muted = true;
+      a.play().then(() => {
+        a.pause();
+        a.currentTime = 0;
+        a.muted = false;
+      }).catch(() => {});
+    });
+  }
+
   let audioCtx = null;
   function getAudioCtx() {
     if (!audioCtx) {
@@ -203,20 +226,20 @@
   }
 
   function playWordAudio(word, matchType) {
-    if (SONG_CLIPS[word]) {
+    if (audioPlayers[word]) {
       if (currentAudio) {
         currentAudio.pause();
         currentAudio.currentTime = 0;
       }
-      currentAudio = new Audio(SONG_CLIPS[word]);
-      currentAudio.volume = 0.7;
+      currentAudio = audioPlayers[word];
+      currentAudio.muted = false;
+      currentAudio.currentTime = 0;
       currentAudio.play().catch(err => console.log("Audio blocked:", err));
     } else if (matchType === "spangram") {
-      // Celebratory chime for the spangram
       playChime([523.25, 659.25, 783.99, 1046.5], 0.08, 0.5, 0.15);
     }
   }
-  // ----------------------
+  // --------------------------------------------------
 
   const cells = [];
   for (let r = 0; r < ROWS; r++) {
@@ -304,6 +327,7 @@
 
   function handleStart(x, y) {
     getAudioCtx();
+    unlockAudio();
     const pos = getCellFromPoint(x, y, CELL_SIZE / 2);
     if (!pos || lockedCells.has(key(pos.r, pos.c))) return;
     isDragging = true;
