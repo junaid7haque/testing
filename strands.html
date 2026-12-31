@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Custom Strands</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --text: #121212;
+      --selected: #d3d3d3;
+      --theme-blue: #aedfee;
+      --spangram-yellow: #f8cd05;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 0;
+      padding: 20px;
+      background: var(--bg);
+      color: var(--text);
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+    .theme-box {
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      padding: 10px 24px;
+      text-align: center;
+      margin-bottom: 16px;
+    }
+    .theme-label { font-size: 0.75rem; font-weight: bold; letter-spacing: 1px; color: #555; }
+    .theme-title { font-size: 1.25rem; font-weight: 700; margin-top: 4px; }
+    #current-word {
+      height: 32px;
+      font-size: 1.5rem;
+      font-weight: bold;
+      letter-spacing: 2px;
+      margin-bottom: 12px;
+      text-transform: uppercase;
+    }
+    .board-container {
+      position: relative;
+      width: 336px; /* 6 cols * 56px */
+      height: 448px; /* 8 rows * 56px */
+    }
+    svg.lines-layer {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+    }
+    .grid {
+      position: relative;
+      display: grid;
+      grid-template-columns: repeat(6, 56px);
+      grid-template-rows: repeat(8, 56px);
+      z-index: 2;
+    }
+    .cell {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.3rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .cell-circle {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.1s;
+    }
+    .cell.selected .cell-circle { background: var(--selected); }
+    .cell.found-theme .cell-circle { background: var(--theme-blue); }
+    .cell.found-spangram .cell-circle { background: var(--spangram-yellow); }
+    #status { margin-top: 16px; font-weight: 600; min-height: 24px; }
+    #message { margin-top: 8px; color: #555; font-size: 0.95rem; height: 20px; font-weight: 600; }
+    .found-list {
+      margin-top: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+      max-width: 360px;
+    }
+    .pill {
+      padding: 4px 10px;
+      border-radius: 14px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      background: var(--theme-blue);
+    }
+    .pill.spangram { background: var(--spangram-yellow); }
+  </style>
+</head>
+<body>
+
+  <div class="theme-box">
+    <div class="theme-label">TODAY'S THEME</div>
+    <div class="theme-title" id="theme-title"></div>
+  </div>
+
+  <div id="current-word"></div>
+
+  <div class="board-container" id="board-container">
+    <svg class="lines-layer" id="lines-layer"></svg>
+    <div class="grid" id="grid"></div>
+  </div>
+
+  <div id="status">0 / 7 theme words found</div>
+  <div id="message"></div>
+  <div class="found-list" id="found-list"></div>
+
+<script>
+  const PUZZLE = {
+    theme: "That's a point for you!",
+    // GRAYAREA path reversed in-place so WINGS only has one valid path
+    grid: [
+      "GNOSRU",
+      "SRINGO",
+      "IAWASA",
+      "NDEERY",
+      "NAZOFA",
+      "CEOUGR",
+      "SNONND",
+      "NEVELE"
+    ],
+    spangram: "OURSONGS",
+    themeWords: ["RAINDANCE", "WINGS", "GRAYAREA", "FOUND", "SNOOZE", "ELEVEN"]
+  };
+
+  // Song snippets for the 6 theme words (no MP3 for spangram)
+  const SONG_CLIPS = {
+    RAINDANCE: "audio/raindance.mp3",
+    WINGS:     "audio/wings.mp3",
+    GRAYAREA:  "audio/grayarea.mp3",
+    FOUND:     "audio/found.mp3",
+    SNOOZE:    "audio/snooze.mp3",
+    ELEVEN:    "audio/eleven.mp3"
+  };
+
+  const ROWS = 8;
+  const COLS = 6;
+  const CELL_SIZE = 56;
+  const HIT_RADIUS = 23; // Circular hitbox makes diagonal dragging much easier
+
+  document.getElementById("theme-title").textContent = PUZZLE.theme;
+
+  const gridEl = document.getElementById("grid");
+  const linesLayer = document.getElementById("lines-layer");
+  const currentWordEl = document.getElementById("current-word");
+  const statusEl = document.getElementById("status");
+  const messageEl = document.getElementById("message");
+  const foundListEl = document.getElementById("found-list");
+
+  let isDragging = false;
+  let selectedPath = [];
+  let foundWords = new Set();
+  let foundPaths = [];
+  let lockedCells = new Set();
