@@ -168,3 +168,227 @@
   let foundWords = new Set();
   let foundPaths = [];
   let lockedCells = new Set();
+  let currentAudio = null;
+
+  const totalWords = PUZZLE.themeWords.length + 1;
+  updateStatus();
+
+  // --- Audio Handling ---
+  let audioCtx = null;
+  function getAudioCtx() {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === "suspended") {
+      audioCtx.resume();
+    }
+    return audioCtx;
+  }
+
+  function playChime(freqs, spacing = 0.08, duration = 0.45, volume = 0.15) {
+    const ctx = getAudioCtx();
+    const now = ctx.currentTime;
+    freqs.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(freq, now + i * spacing);
+      gain.gain.setValueAtTime(volume, now + i * spacing);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + i * spacing + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + i * spacing);
+      osc.stop(now + i * spacing + duration);
+    });
+  }
+
+  function playWordAudio(word, matchType) {
+    if (SONG_CLIPS[word]) {
+      if (currentAudio) {
+        currentAudio.pause();
+        currentAudio.currentTime = 0;
+      }
+      currentAudio = new Audio(SONG_CLIPS[word]);
+      currentAudio.volume = 0.7;
+      currentAudio.play().catch(err => console.log("Audio blocked:", err));
+    } else if (matchType === "spangram") {
+      // Celebratory chime for the spangram
+      playChime([523.25, 659.25, 783.99, 1046.5], 0.08, 0.5, 0.15);
+    }
+  }
+  // ----------------------
+
+  const cells = [];
+  for (let r = 0; r < ROWS; r++) {
+    cells[r] = [];
+    for (let c = 0; c < COLS; c++) {
+      const cell = document.createElement("div");
+      cell.className = "cell";
+      cell.dataset.r = r;
+      cell.dataset.c = c;
+      const circle = document.createElement("div");
+      circle.className = "cell-circle";
+      circle.textContent = PUZZLE.grid[r][c];
+      cell.appendChild(circle);
+      gridEl.appendChild(cell);
+      cells[r][c] = cell;
+    }
+  }
+
+  function cellCenter(r, c) {
+    return { x: c * CELL_SIZE + CELL_SIZE / 2, y: r * CELL_SIZE + CELL_SIZE / 2 };
+  }
+
+  function isAdjacent(a, b) {
+    const dr = Math.abs(a.r - b.r);
+    const dc = Math.abs(a.c - b.c);
+    return dr <= 1 && dc <= 1 && !(dr === 0 && dc === 0);
+  }
+
+  function getCellFromPoint(clientX, clientY, radius = HIT_RADIUS) {
+    const rect = gridEl.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    if (x < 0 || y < 0 || x >= rect.width || y >= rect.height) return null;
+
+    const c = Math.floor(x / CELL_SIZE);
+    const r = Math.floor(y / CELL_SIZE);
+    if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return null;
+
+    const center = cellCenter(r, c);
+    const dist = Math.hypot(x - center.x, y - center.y);
+    if (dist > radius) return null;
+
+    return { r, c };
+  }
+
+  function key(r, c) { return `${r},${c}`; }
+
+  function renderLines() {
+    linesLayer.innerHTML = "";
+    const drawPath = (path, color) => {
+      for (let i = 0; i < path.length - 1; i++) {
+        const p1 = cellCenter(path[i].r, path[i].c);
+        const p2 = cellCenter(path[i + 1].r, path[i + 1].c);
+        const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        line.setAttribute("x1", p1.x);
+        line.setAttribute("y1", p1.y);
+        line.setAttribute("x2", p2.x);
+        line.setAttribute("y2", p2.y);
+        line.setAttribute("stroke", color);
+        line.setAttribute("stroke-width", "12");
+        line.setAttribute("stroke-linecap", "round");
+        linesLayer.appendChild(line);
+      }
+    };
+    foundPaths.forEach(fp => {
+      drawPath(fp.path, fp.type === "spangram" ? "#f8cd05" : "#aedfee");
+    });
+    if (selectedPath.length > 0) {
+      drawPath(selectedPath, "#d3d3d3");
+    }
+  }
+
+  function updateCurrentWord() {
+    currentWordEl.textContent = selectedPath.map(p => PUZZLE.grid[p.r][p.c]).join("");
+  }
+
+  function updateStatus() {
+    statusEl.textContent = `${foundWords.size} / ${totalWords} theme words found`;
+  }
+
+  function showMessage(msg) {
+    messageEl.textContent = msg;
+    setTimeout(() => { if (messageEl.textContent === msg) messageEl.textContent = ""; }, 2000);
+  }
+
+  function handleStart(x, y) {
+    getAudioCtx();
+    const pos = getCellFromPoint(x, y, CELL_SIZE / 2);
+    if (!pos || lockedCells.has(key(pos.r, pos.c))) return;
+    isDragging = true;
+    selectedPath = [pos];
+    cells[pos.r][pos.c].classList.add("selected");
+    updateCurrentWord();
+    renderLines();
+  }
+
+  function handleMove(x, y) {
+    if (!isDragging) return;
+    const pos = getCellFromPoint(x, y, HIT_RADIUS);
+    if (!pos || lockedCells.has(key(pos.r, pos.c))) return;
+
+    const last = selectedPath[selectedPath.length - 1];
+    if (pos.r === last.r && pos.c === last.c) return;
+
+    if (selectedPath.length >= 2) {
+      const prev = selectedPath[selectedPath.length - 2];
+      if (pos.r === prev.r && pos.c === prev.c) {
+        const popped = selectedPath.pop();
+        cells[popped.r][popped.c].classList.remove("selected");
+        updateCurrentWord();
+        renderLines();
+        return;
+      }
+    }
+
+    const alreadyInPath = selectedPath.some(p => p.r === pos.r && p.c === pos.c);
+    if (!alreadyInPath && isAdjacent(last, pos)) {
+      selectedPath.push(pos);
+      cells[pos.r][pos.c].classList.add("selected");
+      updateCurrentWord();
+      renderLines();
+    }
+  }
+
+  function handleEnd() {
+    if (!isDragging) return;
+    isDragging = false;
+
+    const word = selectedPath.map(p => PUZZLE.grid[p.r][p.c]).join("");
+    let matchType = null;
+
+    if (word === PUZZLE.spangram && !foundWords.has(word)) {
+      matchType = "spangram";
+    } else if (PUZZLE.themeWords.includes(word) && !foundWords.has(word)) {
+      matchType = "theme";
+    }
+
+    if (matchType) {
+      foundWords.add(word);
+      foundPaths.push({ path: [...selectedPath], type: matchType });
+      selectedPath.forEach(p => {
+        const el = cells[p.r][p.c];
+        el.classList.remove("selected");
+        el.classList.add(matchType === "spangram" ? "found-spangram" : "found-theme");
+        lockedCells.add(key(p.r, p.c));
+      });
+      const pill = document.createElement("span");
+      pill.className = "pill" + (matchType === "spangram" ? " spangram" : "");
+      pill.textContent = word;
+      foundListEl.appendChild(pill);
+
+      const allDone = foundWords.size === totalWords;
+      playWordAudio(word, matchType);
+      showMessage(allDone ? "You found them all!" : (matchType === "spangram" ? "SPANGRAM!" : "Found!"));
+      updateStatus();
+    } else {
+      selectedPath.forEach(p => cells[p.r][p.c].classList.remove("selected"));
+      if (word.length > 0) showMessage("Not a theme word");
+    }
+
+    selectedPath = [];
+    updateCurrentWord();
+    renderLines();
+  }
+
+  gridEl.addEventListener("pointerdown", e => {
+    gridEl.setPointerCapture(e.pointerId);
+    handleStart(e.clientX, e.clientY);
+  });
+  gridEl.addEventListener("pointermove", e => handleMove(e.clientX, e.clientY));
+  gridEl.addEventListener("pointerup", handleEnd);
+  gridEl.addEventListener("pointercancel", handleEnd);
+</script>
+</body>
+</html>
