@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Custom Wordle</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --text: #121212;
+      --border: #d3d6da;
+      --border-active: #878a8c;
+      --correct: #6aaa64;
+      --present: #c9b458;
+      --absent: #787c7e;
+      --key-bg: #d3d6da;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 0;
+      padding: 16px;
+      background: var(--bg);
+      color: var(--text);
+      user-select: none;
+    }
+    header {
+      width: 100%;
+      max-width: 500px;
+      border-bottom: 1px solid var(--border);
+      text-align: center;
+      padding-bottom: 10px;
+      margin-bottom: 16px;
+    }
+    h1 { margin: 0; font-size: 1.8rem; letter-spacing: 2px; }
+    #message {
+      height: 28px;
+      font-weight: 700;
+      font-size: 0.95rem;
+      margin-bottom: 8px;
+    }
+    .board {
+      display: grid;
+      grid-template-rows: repeat(6, 1fr);
+      gap: 6px;
+      margin-bottom: 24px;
+    }
+    .row {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+    }
+    .tile {
+      width: 58px;
+      height: 58px;
+      border: 2px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 2rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      box-sizing: border-box;
+      transition: transform 0.1s;
+    }
+    .tile.filled { border-color: var(--border-active); }
+    .tile.correct { background: var(--correct); border-color: var(--correct); color: #fff; }
+    .tile.present { background: var(--present); border-color: var(--present); color: #fff; }
+    .tile.absent { background: var(--absent); border-color: var(--absent); color: #fff; }
+    .keyboard {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      width: 100%;
+      max-width: 500px;
+    }
+    .kb-row {
+      display: flex;
+      justify-content: center;
+      gap: 6px;
+    }
+    .key {
+      height: 54px;
+      min-width: 32px;
+      flex: 1;
+      border: none;
+      border-radius: 4px;
+      background: var(--key-bg);
+      color: var(--text);
+      font-weight: 700;
+      font-size: 0.85rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .key.wide { flex: 1.5; font-size: 0.75rem; }
+    .key.correct { background: var(--correct); color: #fff; }
+    .key.present { background: var(--present); color: #fff; }
+    .key.absent { background: var(--absent); color: #fff; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>WORDLE</h1>
+  </header>
+
+  <div id="message"></div>
+  <div class="board" id="board"></div>
+  <div class="keyboard" id="keyboard"></div>
+
+<script>
+  const ANSWER = "BRUNO";
+  const MAX_GUESSES = 6;
+  const WORD_LEN = 5;
+
+  let currentRow = 0;
+  let currentGuess = "";
+  let gameOver = false;
+  const keyStates = {};
+
+  const boardEl = document.getElementById("board");
+  const keyboardEl = document.getElementById("keyboard");
+  const msgEl = document.getElementById("message");
+
+  // Build board
+  const tiles = [];
+  for (let r = 0; r < MAX_GUESSES; r++) {
+    const rowEl = document.createElement("div");
+    rowEl.className = "row";
+    tiles[r] = [];
+    for (let c = 0; c < WORD_LEN; c++) {
+      const tile = document.createElement("div");
+      tile.className = "tile";
+      rowEl.appendChild(tile);
+      tiles[r][c] = tile;
+    }
+    boardEl.appendChild(rowEl);
+  }
+
+  // Build keyboard
+  const kbLayout = [
+    ["Q","W","E","R","T","Y","U","I","O","P"],
+    ["A","S","D","F","G","H","J","K","L"],
+    ["ENTER","Z","X","C","V","B","N","M","⌫"]
+  ];
+  const keyEls = {};
+  kbLayout.forEach(row => {
+    const rowEl = document.createElement("div");
+    rowEl.className = "kb-row";
+    row.forEach(k => {
+      const btn = document.createElement("button");
+      btn.className = "key" + (k.length > 1 ? " wide" : "");
+      btn.textContent = k;
+      btn.addEventListener("click", () => handleKey(k));
+      rowEl.appendChild(btn);
+      keyEls[k] = btn;
+    });
+    keyboardEl.appendChild(rowEl);
+  });
+
+  function showMessage(msg, persist = false) {
+    msgEl.textContent = msg;
+    if (!persist) {
+      setTimeout(() => { if (msgEl.textContent === msg) msgEl.textContent = ""; }, 2000);
+    }
+  }
+
+  function updateRow() {
+    for (let c = 0; c < WORD_LEN; c++) {
+      const tile = tiles[currentRow][c];
+      tile.textContent = currentGuess[c] || "";
+      tile.classList.toggle("filled", !!currentGuess[c]);
+    }
+  }
+
+  function updateKeyColor(letter, status) {
+    const priority = { correct: 3, present: 2, absent: 1 };
+    const prev = keyStates[letter];
+    if (!prev || priority[status] > priority[prev]) {
+      keyStates[letter] = status;
+      keyEls[letter].classList.remove("correct", "present", "absent");
+      keyEls[letter].classList.add(status);
+    }
+  }
+
+  function submitGuess() {
+    if (currentGuess.length !== WORD_LEN) {
+      showMessage("Not enough letters");
+      return;
+    }
+
+    const answerArr = ANSWER.split("");
+    const guessArr = currentGuess.split("");
+    const result = Array(WORD_LEN).fill("absent");
+
+    // Pass 1: Greens
+    for (let i = 0; i < WORD_LEN; i++) {
+      if (guessArr[i] === answerArr[i]) {
+        result[i] = "correct";
+        answerArr[i] = null;
+      }
+    }
+    // Pass 2: Yellows
+    for (let i = 0; i < WORD_LEN; i++) {
+      if (result[i] === "correct") continue;
+      const idx = answerArr.indexOf(guessArr[i]);
+      if (idx !== -1) {
+        result[i] = "present";
+        answerArr[idx] = null;
+      }
+    }
+
+    // Apply colors
+    for (let i = 0; i < WORD_LEN; i++) {
+      tiles[currentRow][i].classList.add(result[i]);
+      updateKeyColor(guessArr[i], result[i]);
+    }
+
+    if (currentGuess === ANSWER) {
+      showMessage("You got it!", true);
+      gameOver = true;
+      return;
+    }
+
+    currentRow++;
+    currentGuess = "";
+    if (currentRow === MAX_GUESSES) {
+      showMessage(`The word was ${ANSWER}`, true);
+      gameOver = true;
+    }
+  }
+
+  function handleKey(key) {
+    if (gameOver) return;
+    if (key === "ENTER") {
+      submitGuess();
+    } else if (key === "⌫" || key === "BACKSPACE") {
+      currentGuess = currentGuess.slice(0, -1);
+      updateRow();
+    } else if (/^[A-Z]$/.test(key) && currentGuess.length < WORD_LEN) {
+      currentGuess += key;
+      updateRow();
+    }
+  }
+
+  window.addEventListener("keydown", e => {
+    const k = e.key.toUpperCase();
+    if (k === "ENTER" || k === "BACKSPACE" || /^[A-Z]$/.test(k)) {
+      handleKey(k);
+    }
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Custom Connections</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --text: #121212;
+      --tile: #efefe6;
+      --tile-selected: #5a594e;
+      --yellow: #f9df6d;
+      --green: #a0c35a;
+      --blue: #b0c4ef;
+      --purple: #ba81c5;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 0;
+      padding: 20px;
+      background: var(--bg);
+      color: var(--text);
+    }
+    h1 { margin: 8px 0 4px; font-size: 1.6rem; }
+    .subtitle { margin-bottom: 16px; color: #555; font-size: 0.95rem; }
+    .message {
+      height: 28px;
+      font-weight: 700;
+      font-size: 0.95rem;
+      margin-bottom: 8px;
+      color: #121212;
+    }
+    .solved-container {
+      width: 100%;
+      max-width: 600px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .solved-row {
+      border-radius: 8px;
+      padding: 14px 12px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      animation: pop 0.25s ease;
+    }
+    .solved-row.yellow { background: var(--yellow); }
+    .solved-row.green { background: var(--green); }
+    .solved-row.blue { background: var(--blue); }
+    .solved-row.purple { background: var(--purple); }
+    .solved-title { font-weight: 800; font-size: 0.9rem; margin-bottom: 4px; }
+    .solved-words { font-size: 0.85rem; }
+    .grid {
+      width: 100%;
+      max-width: 600px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+    .tile {
+      background: var(--tile);
+      border-radius: 8px;
+      height: 76px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 6px;
+      font-weight: 700;
+      font-size: clamp(0.7rem, 2.2vw, 0.95rem);
+      cursor: pointer;
+      user-select: none;
+      transition: background 0.1s, color 0.1s, transform 0.08s;
+    }
+    .tile.selected {
+      background: var(--tile-selected);
+      color: #ffffff;
+    }
+    .tile.shake { animation: shake 0.35s; }
+    .mistakes {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 16px;
+      font-size: 0.95rem;
+    }
+    .dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #5a594e;
+    }
+    .dot.used { background: #e0e0d8; }
+    .controls { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+    button {
+      padding: 10px 20px;
+      border-radius: 24px;
+      border: 1px solid #121212;
+      background: #ffffff;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+    button.primary {
+      background: #121212;
+      color: #ffffff;
+    }
+    button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    @keyframes pop {
+      0% { transform: scale(0.95); opacity: 0.5; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-6px); }
+      40%, 80% { transform: translateX(6px); }
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Connections</h1>
+  <div class="subtitle">Create four groups of four!</div>
+  <div class="message" id="message"></div>
+
+  <div class="solved-container" id="solved-container"></div>
+  <div class="grid" id="grid"></div>
+
+  <div class="mistakes">
+    <span>Mistakes remaining:</span>
+    <span class="dot" id="dot-0"></span>
+    <span class="dot" id="dot-1"></span>
+    <span class="dot" id="dot-2"></span>
+    <span class="dot" id="dot-3"></span>
+  </div>
+
+  <div class="controls">
+    <button id="shuffle-btn">Shuffle</button>
+    <button id="deselect-btn" disabled>Deselect All</button>
+    <button id="submit-btn" class="primary" disabled>Submit</button>
+  </div>
+
+<script>
+  const CATEGORIES = [
+    {
+      color: "yellow",
+      title: "FOOD WE ATE TOGETHER THIS YEAR",
+      words: ["RAMEN", "CREPES", "TIMBITS", "GENERAL TSO"]
+    },
+    {
+      color: "green",
+      title: "CHARACTERS FROM GAMES WE PLAYED TOGETHER THIS YEAR",
+      words: ["STEVE", "SAUDA", "WITCH", "CODY"]
+    },
+    {
+      color: "blue",
+      title: "WORDS FROM THE TITLES OF MOVIES WE WATCHED TOGETHER THIS YEAR",
+      words: ["TRAIN", "WOOD", "SPIDER-MAN", "SUNRISE"]
+    },
+    {
+      color: "purple",
+      title: "OCCUPATIONS OF A MAIN CHARACTER OF SHOWS WE WATCHED TOGETHER THIS YEAR",
+      words: ["LAWYER", "AUTHOR", "SHERIFF", "ARTIST"]
+    }
+  ];
+
+  let remainingWords = CATEGORIES.flatMap(cat => cat.words.map(word => ({ word, color: cat.color, title: cat.title })));
+  let selectedWords = new Set();
+  let mistakesLeft = 4;
+  let solvedCount = 0;
+
+  const gridEl = document.getElementById("grid");
+  const solvedEl = document.getElementById("solved-container");
+  const msgEl = document.getElementById("message");
+  const shuffleBtn = document.getElementById("shuffle-btn");
+  const deselectBtn = document.getElementById("deselect-btn");
+  const submitBtn = document.getElementById("submit-btn");
+
+  function shuffle(array) {
+    for (let i = array.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [array[i], array[j]] = [array[j], array[i]];
+    }
+  }
+
+  function showMessage(msg, persist = false) {
+    msgEl.textContent = msg;
+    if (!persist) {
+      setTimeout(() => { if (msgEl.textContent === msg) msgEl.textContent = ""; }, 2000);
+    }
+  }
+
+  function updateButtons() {
+    deselectBtn.disabled = selectedWords.size === 0 || mistakesLeft === 0;
+    submitBtn.disabled = selectedWords.size !== 4 || mistakesLeft === 0;
+  }
+
+  function updateDots() {
+    for (let i = 0; i < 4; i++) {
+      document.getElementById(`dot-${i}`).classList.toggle("used", i >= mistakesLeft);
+    }
+  }
+
+  function renderGrid() {
+    gridEl.innerHTML = "";
+    remainingWords.forEach(item => {
+      const tile = document.createElement("div");
+      tile.className = "tile" + (selectedWords.has(item.word) ? " selected" : "");
+      tile.textContent = item.word;
+      tile.addEventListener("click", () => {
+        if (mistakesLeft === 0) return;
+        if (selectedWords.has(item.word)) {
+          selectedWords.delete(item.word);
+        } else if (selectedWords.size < 4) {
+          selectedWords.add(item.word);
+        }
+        renderGrid();
+        updateButtons();
+      });
+      gridEl.appendChild(tile);
+    });
+  }
+
+  function addSolvedRow(cat) {
+    const row = document.createElement("div");
+    row.className = `solved-row ${cat.color}`;
+    const title = document.createElement("div");
+    title.className = "solved-title";
+    title.textContent = cat.title;
+    const words = document.createElement("div");
+    words.className = "solved-words";
+    words.textContent = cat.words.join(", ");
+    row.appendChild(title);
+    row.appendChild(words);
+    solvedEl.appendChild(row);
+  }
+
+  shuffleBtn.addEventListener("click", () => {
+    shuffle(remainingWords);
+    renderGrid();
+  });
+
+  deselectBtn.addEventListener("click", () => {
+    selectedWords.clear();
+    renderGrid();
+    updateButtons();
+  });
+
+  submitBtn.addEventListener("click", () => {
+    if (selectedWords.size !== 4 || mistakesLeft === 0) return;
+
+    const guess = Array.from(selectedWords);
+    const matchedCat = CATEGORIES.find(cat => cat.words.every(w => guess.includes(w)));
+
+    if (matchedCat) {
+      addSolvedRow(matchedCat);
+      remainingWords = remainingWords.filter(item => !matchedCat.words.includes(item.word));
+      selectedWords.clear();
+      solvedCount++;
+      renderGrid();
+      updateButtons();
+      if (solvedCount === 4) {
+        showMessage("You solved it!", true);
+        shuffleBtn.disabled = true;
+      } else {
+        showMessage("Nice!");
+      }
+    } else {
+      const isOneAway = CATEGORIES.some(cat => {
+        const overlap = cat.words.filter(w => guess.includes(w)).length;
+        return overlap === 3;
+      });
+      mistakesLeft--;
+      updateDots();
+      showMessage(isOneAway ? "One away..." : "Not a group");
+
+      document.querySelectorAll(".tile.selected").forEach(el => {
+        el.classList.add("shake");
+        setTimeout(() => el.classList.remove("shake"), 400);
+      });
+
+      if (mistakesLeft === 0) {
+        showMessage("Next time!", true);
+        shuffleBtn.disabled = true;
+        selectedWords.clear();
+        setTimeout(() => {
+          CATEGORIES.forEach(cat => {
+            if (remainingWords.some(item => item.color === cat.color)) {
+              addSolvedRow(cat);
+              remainingWords = remainingWords.filter(item => item.color !== cat.color);
+            }
+          });
+          renderGrid();
+          updateButtons();
+        }, 800);
+      }
+    }
+  });
+
+  shuffle(remainingWords);
+  renderGrid();
+  updateButtons();
+</script>
+</body>
+</html>
